@@ -1,0 +1,8 @@
+name = "sofia-m2-tracker"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Закача Worker-а към m2.vasko.blog (домейнът vasko.blog трябва да е в твоя Cloudflare акаунт)
+routes = [
+  { pattern = "m2.vasko.blog", custom_domain = true }
+]

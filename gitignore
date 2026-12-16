@@ -1,0 +1,12 @@
+# GTFS данни (големи, свалят се наново от Sofia Traffic)
+gtfs-static.zip
+gtfs/
+*.txt
+
+# инструменти
+node_modules/
+.wrangler/
+.dev.vars
+
+# никога не качвай реални Wi-Fi данни
+secrets.h
