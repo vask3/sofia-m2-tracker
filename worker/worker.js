@@ -13,7 +13,7 @@ const COLORS = {
   V: [0, 90, 255],   // влак към Витоша - синьо
   O: [255, 110, 0],  // влак към Обеля  - кехлибарено
 };
-const BASE = [0, 3, 10]; // слаб фон, за да личат станциите
+const OVERLAP_INTERVAL_MS = 5000;
 
 const fmt = new Intl.DateTimeFormat("en-GB", {
   timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
@@ -80,19 +80,25 @@ function trainsNow(ms) {
   return { now, trains, pattern: patternFor(today).name };
 }
 
-function render(trains) {
-  const led = Array.from({ length: N }, () => [...BASE]);
+function render(trains, nowMs) {
+  const led = Array.from({ length: N }, () => ({ V: 0, O: 0 }));
+  const alternatingDir = Math.floor(nowMs / OVERLAP_INTERVAL_MS) % 2 === 0 ? "V" : "O";
+
   for (const t of trains) {
     const lo = Math.floor(t.pos);
     const hi = Math.min(N - 1, lo + 1);
     const w = t.pos - lo;
-    const c = COLORS[t.dir];
-    for (let k = 0; k < 3; k++) {
-      led[lo][k] += c[k] * (1 - w);
-      if (hi !== lo) led[hi][k] += c[k] * w;
-    }
+    led[lo][t.dir] += 1 - w;
+    if (hi !== lo) led[hi][t.dir] += w;
   }
-  return led.map(rgb => rgb.map(v => Math.min(255, Math.round(v))));
+
+  return led.map(({ V, O }) => {
+    const dir = V > 0 && O > 0 ? alternatingDir : V > 0 ? "V" : O > 0 ? "O" : null;
+    if (!dir) return [0, 0, 0];
+
+    const brightness = Math.min(1, dir === "V" ? V : O);
+    return COLORS[dir].map(channel => Math.round(channel * brightness));
+  });
 }
 
 const hex = led => led.map(rgb => rgb.map(v => v.toString(16).padStart(2, "0")).join("")).join("");
@@ -100,8 +106,9 @@ const hex = led => led.map(rgb => rgb.map(v => v.toString(16).padStart(2, "0")).
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    const { now, trains, pattern } = trainsNow(Date.now());
-    const led = render(trains);
+    const nowMs = Date.now();
+    const { now, trains, pattern } = trainsNow(nowMs);
+    const led = render(trains, nowMs);
 
     if (url.searchParams.has("debug")) {
       return Response.json({
