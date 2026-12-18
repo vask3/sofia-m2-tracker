@@ -1,7 +1,46 @@
-      - name: Deploy Worker
+name: Update M2 schedule
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-m2
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download GTFS
+        run: curl -fsSL --retry 3 --retry-delay 10 --max-time 300 -o gtfs.zip https://gtfs.sofiatraffic.bg/api/v1/static
+
+      - name: Build m2.json (fails without writing if checks do not pass)
+        run: python3 worker/build_m2.py gtfs.zip worker/m2.new.json
+
+      - name: Detect changes
+        id: diff
+        run: |
+          if cmp -s worker/m2.new.json worker/m2.json; then
+            rm worker/m2.new.json
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            mv worker/m2.new.json worker/m2.json
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit updated m2.json (Cloudflare deploys on push)
         if: steps.diff.outputs.changed == 'true'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: worker
-          command: deploy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add worker/m2.json
+          git commit -m "Update M2 schedule from GTFS ($(date -u +%F))"
+          git push
